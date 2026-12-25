@@ -1,13 +1,27 @@
 {
-  "opened": 8,
-  "resolved": 6,
-  "closed": 4,
-  "backlog": 2,
-  "sla_met_percent": 66.66666666666666,
-  "response_mean_hours": 1.40625,
-  "response_median_hours": 0.75,
-  "response_p90_hours": 3.3,
-  "solution_mean_hours": 11.472222222222221,
-  "solution_median_hours": 4.5,
-  "solution_p90_hours": 28.166666666666664
+  "opened": 2635,
+  "resolved": 2615,
+  "closed": 2299,
+  "backlog": 20,
+  "sla_met_percent": 87.9499,
+  "response_mean_hours": 2.2929,
+  "response_median_hours": 1.4333,
+  "response_p90_hours": 5.15,
+  "solution_mean_hours": 14.8273,
+  "solution_median_hours": 8.05,
+  "solution_p90_hours": 30.9267,
+  "sla_by_month": {
+    "2025-12": 90.58,
+    "2026-01": 92.23,
+    "2026-02": 88.83,
+    "2026-03": 88.67,
+    "2026-04": 85.15,
+    "2026-05": 88.79,
+    "2026-06": 89.2,
+    "2026-07": 88.63,
+    "2026-08": 82.63,
+    "2026-09": 82.72,
+    "2026-10": 90.78,
+    "2026-11": 89.95
+  }
 }

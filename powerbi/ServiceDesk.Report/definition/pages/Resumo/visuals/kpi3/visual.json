@@ -23,10 +23,10 @@
                       "Entity": "FactTickets"
                     }
                   },
-                  "Property": "Solucao P90 h"
+                  "Property": "Backlog snapshot"
                 }
               },
-              "queryRef": "FactTickets.Solucao P90 h"
+              "queryRef": "FactTickets.Backlog snapshot"
             }
           ]
         }

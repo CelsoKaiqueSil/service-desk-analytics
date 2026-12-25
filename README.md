@@ -4,105 +4,70 @@
 
 [![CI](https://github.com/CelsoKaiqueSil/service-desk-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/CelsoKaiqueSil/service-desk-analytics/actions/workflows/ci.yml)
 
-**Uma leitura clara do atendimento.** Indicadores de SLA, backlog, primeira
-resposta e resolução, com metodologia explícita e detalhamento por chamado.
+**Por que o atendimento atrasou, e o que fazer?** Este projeto transforma chamados de suporte em indicadores de
+SLA, backlog e tempo de solução, com Python, Excel e um modelo de Power BI.
 
-[Baixar Excel de exemplo](docs/examples/service_desk.xlsx) ·
-[Modelo Power BI](powerbi/README.md) ·
-[Executar](#executar) · [Regras de cálculo](#regras-auditaveis)
+![Indicadores de SLA, volume e tempo de resposta por mês](docs/images/preview.png)
 
-## Resultado em uma leitura
+## O que a análise encontrou
 
-![Indicadores da amostra sintética de atendimento](docs/images/preview.png)
+- **O SLA caiu de 89% para 83% em agosto e setembro.** A queda veio de Conectividade, que foi de 93% para 73%.
+- **Equipamento é o maior problema do ano:** tem 13% dos chamados e metade de todos os prazos perdidos.
+- **A primeira resposta ficou mais rápida em outubro:** de 1,5 h para 0,9 h, depois de uma nova triagem.
 
-<sub>Prévia gerada em Python: 8 chamados, 6 resolvidos, backlog 2 e SLA de 4/6 (66,67%). O Excel contém visão executiva, chamados, segmentações, metodologia e qualidade.</sub>
+Perguntas, tabelas e recomendações estão no [estudo completo](docs/ANALISE.md).
 
-> **Power BI:** o projeto PBIP inclui modelo estrela, DAX e duas páginas.
-> A homologação nativa no Desktop está pendente. A imagem acima não é uma captura do Power BI.
+> **Dados fictícios.** São 2.635 chamados em 12 meses, criados pelo [gerador](scripts/generate_tickets.py). Os padrões
+> foram colocados de propósito, para mostrar como a análise os encontra.
 
-## Regras auditaveis
+[Baixar o Excel](docs/examples/service_desk.xlsx) · [Modelo Power BI](powerbi/README.md) · [Como executar](#como-executar)
 
-Linhas identicas sao removidas. IDs com versoes conflitantes bloqueiam a geracao,
-pois escolher silenciosamente uma linha poderia mudar o resultado. Datas invalidas
-ou invertidas ficam na aba Qualidade. SLA sem prazo ou sem resolucao fica desconhecido.
-
-O recorte e uma **coorte por data de abertura**, nao todo o backlog da operacao.
-`--start` e `--end` aceitam datas inclusivas UTC; respostas e resolucoes posteriores
-ao fim nao participam do resultado. Sem recorte, usa-se o snapshot da entrada.
-
-[![CI](https://github.com/CelsoKaiqueSil/service-desk-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/CelsoKaiqueSil/service-desk-analytics/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![Pandas](https://img.shields.io/badge/Pandas-análise-150458?logo=pandas&logoColor=white)](src/service_desk_analytics/pipeline.py)
-[![SLA](https://img.shields.io/badge/KPIs-SLA%20%7C%20P90-1769D2)](src/service_desk_analytics/pipeline.py)
-[![Excel](https://img.shields.io/badge/Excel-dashboard-217346?logo=microsoftexcel&logoColor=white)](src/service_desk_analytics/pipeline.py)
-[![Data](https://img.shields.io/badge/dados-100%25%20sintéticos-14804A)](data/tickets.csv)
-
-Projeto de Business Intelligence para consolidar o fluxo de atendimento de um
-Service Desk em indicadores operacionais claros, auditáveis e reproduzíveis.
-
-## Indicadores
-
-- chamados abertos, resolvidos, encerrados e backlog;
-- percentual de cumprimento de SLA;
-- primeira resposta e solução em horas;
-- média, mediana e percentil 90;
-- volume por categoria, urgência e responsável;
-- metodologia registrada junto ao relatório.
-
-## Por que média, mediana e P90?
-
-A média pode ser distorcida por poucos chamados muito longos. A mediana representa
-o comportamento típico e o P90 mostra o limite abaixo do qual 90% dos atendimentos
-foram concluídos. O uso conjunto evita conclusões simplistas.
-
-## Arquitetura
+## Como funciona
 
 ```mermaid
 flowchart LR
-    A["Service Desk"] --> B["Coleta"]
-    B --> C["Reconciliação"]
-    C --> D["Regras de status"]
-    D --> E["SLA e tempos"]
-    E --> F["Segmentações"]
-    F --> G["Excel executivo"]
+    A["2.660 linhas (CSV)"] --> B["Limpeza e validação"]
+    B --> C["Cálculo de SLA e tempos"]
+    C --> D["Excel"]
+    C --> E["Modelo estrela<br>Power BI e DAX"]
+    C --> F["Estudo e gráficos"]
+    B --> G["Registros rejeitados<br>com o motivo"]
 ```
 
-## Executar
+| Parte | Onde está |
+| --- | --- |
+| Limpeza, regras e indicadores | [`pipeline.py`](src/service_desk_analytics/pipeline.py) |
+| Modelo estrela, relacionamentos e medidas DAX | [`powerbi/`](powerbi/README.md) |
+| Estudo com recomendações | [`docs/ANALISE.md`](docs/ANALISE.md) |
+| Testes | [`tests/`](tests) |
+
+## Regras de cálculo
+
+- **SLA cumprido:** resolvido até o prazo, entre os chamados resolvidos que têm prazo. Sem prazo, o resultado fica desconhecido.
+- **Backlog:** chamados abertos ou em andamento no fim do período.
+- **P90:** 90% dos chamados levaram até esse tempo. Mostra os casos lentos que a média esconde.
+- **Repetidos:** linhas idênticas são removidas. Se o mesmo chamado aparece com dados diferentes, o processo para e avisa.
+- **Datas inválidas ou invertidas:** saem do cálculo e vão para a aba Qualidade, com o motivo.
+
+## Como executar
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Linux/macOS
+source .venv/bin/activate      # Windows: .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
+
 service-desk-report --input data/tickets.csv --output output/service_desk.xlsx
-pytest -q
+python -m pytest -q
 ```
 
-No Windows PowerShell: `.\.venv\Scripts\Activate.ps1` em lugar de `source`.
-Sem ativacao: use `.\.venv\Scripts\python.exe -m service_desk_analytics.pipeline`
-e `.\.venv\Scripts\python.exe -m pytest`. Nao e preciso alterar politicas globais.
+Para olhar só um período: `service-desk-report --start 2026-08-01 --end 2026-09-30`. Entram os chamados abertos nessas
+datas. Respostas e soluções depois do fim não contam, como se o relatório fosse tirado naquele dia.
 
-Exemplo historico: `service-desk-report --start 2026-07-01 --end 2026-07-01`.
-Resultado esperado nessa coorte: 2 abertos, 1 resolvido e backlog 1.
-O arquivo completo tem Dashboard com dois graficos, Tickets, Categorias,
-Responsaveis, Metodologia e Qualidade. `python scripts/validate_exports.py`
-verifica integridade. `python scripts/preview.py` regenera a imagem.
+Outros comandos: `scripts/generate_tickets.py` recria a base, `scripts/analysis.py` refaz o estudo,
+`scripts/preview.py` refaz a imagem e `scripts/build_powerbi.py` refaz o modelo.
 
 ## Limites
 
-Tempos sao corridos, nao horas uteis. A amostra nao comprova transferencia de filas,
-reabertura ou contrato de cliente. Backlog historico de toda a operacao exige eventos
-de status e tickets anteriores ao recorte. O Power BI tem fonte sintetica embutida
-e nao publica nada em tenant. Nao ha benchmark profissional neste repositorio.
-
-## Qualidade e privacidade
-
-- tickets, pessoas, categorias e datas do exemplo são fictícios;
-- identificadores permanecem como texto para preservar zeros e formatos;
-- campos ausentes não são inferidos como cumprimento ou violação de SLA;
-- as regras de cálculo ficam disponíveis na página `Metodologia`;
-- nenhuma credencial ou resposta real de API é incluída.
-
-## Contexto profissional
-
-O estudo representa a consolidação de chamados e indicadores para reuniões de
-acompanhamento, priorização de backlog e melhoria contínua do atendimento.
+- Os tempos são em horas corridas, não em horas úteis.
+- Não há histórico de troca de fila nem de reabertura.
+- O modelo de Power BI ainda precisa ser conferido no Power BI Desktop. A imagem acima foi feita em Python.

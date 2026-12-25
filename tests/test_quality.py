@@ -5,7 +5,7 @@ import pytest
 from openpyxl import load_workbook
 from service_desk_analytics.pipeline import build_report, calculate_kpis, load_tickets
 
-SOURCE = Path(__file__).parents[1] / 'data/tickets.csv'
+SOURCE = Path(__file__).parent / 'fixtures/tickets_small.csv'
 
 
 def save(tmp_path, frame):
@@ -62,7 +62,7 @@ def test_report_has_actual_charts_and_print_area(tmp_path):
         assert 'Qualidade' in book.sheet_names
     book = load_workbook(path)
     try:
-        assert len(book['Dashboard']._charts) == 2
+        assert len(book['Dashboard']._charts) == 3
         assert book['Dashboard'].page_setup.fitToHeight == 1
     finally:
         book.close()

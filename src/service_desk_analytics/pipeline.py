@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-from openpyxl.chart import BarChart, Reference
+from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -135,6 +135,44 @@ def _segment(frame: pd.DataFrame, column: str) -> pd.DataFrame:
     )
 
 
+def monthly_summary(frame: pd.DataFrame) -> pd.DataFrame:
+    """Indicadores por mês de abertura. SLA considera só chamados resolvidos e com prazo."""
+    months = frame["opened_at"].dt.strftime("%Y-%m")
+    return (
+        frame.assign(month=months, sla_value=frame["sla_met"].astype("Float64"))
+        .groupby("month")
+        .agg(
+            tickets=("ticket_id", "size"),
+            resolved=("resolved_at", "count"),
+            sla_met_percent=("sla_value", lambda values: float(values.mean() * 100) if values.notna().any() else float("nan")),
+            response_median_hours=("response_hours", "median"),
+            solution_p90_hours=("solution_hours", lambda values: values.dropna().quantile(0.90)),
+        )
+        .reset_index()
+    )
+
+
+# Nomes exibidos no Excel. As chaves técnicas continuam iguais no código e nos testes.
+LABELS = {
+    "opened": "Chamados abertos no período",
+    "resolved": "Resolvidos",
+    "closed": "Encerrados",
+    "backlog": "Backlog (abertos ou em andamento)",
+    "sla_met_percent": "SLA cumprido (%)",
+    "response_mean_hours": "Primeira resposta: média (h)",
+    "response_median_hours": "Primeira resposta: mediana (h)",
+    "response_p90_hours": "Primeira resposta: P90 (h)",
+    "solution_mean_hours": "Solução: média (h)",
+    "solution_median_hours": "Solução: mediana (h)",
+    "solution_p90_hours": "Solução: P90 (h)",
+}
+COLUMN_LABELS = {
+    "month": "Mês", "category": "Categoria", "owner": "Responsável", "tickets": "Chamados", "resolved": "Resolvidos",
+    "sla_met_percent": "SLA cumprido (%)", "response_median_hours": "Resposta mediana (h)",
+    "solution_p90_hours": "Solução P90 (h)",
+}
+
+
 def _excel_safe(frame: pd.DataFrame) -> pd.DataFrame:
     """Return a copy whose datetime columns are compatible with Excel."""
     result = frame.copy()
@@ -150,27 +188,34 @@ def build_report(input_path: str | Path, output_path: str | Path, *, start: str 
     output.parent.mkdir(parents=True, exist_ok=True)
 
     dashboard = pd.DataFrame(
-        [{"indicator": key, "value": value} for key, value in calculate_kpis(frame).items()]
+        [{"Indicador": LABELS[key], "Valor": round(value, 2)} for key, value in calculate_kpis(frame).items()]
     )
     methodology = pd.DataFrame(
         [
-            {"indicator": "backlog", "definition": "Estoque da coorte de abertura selecionada, nao o backlog global. Em recorte historico, usa datas conhecidas ate o fim do dia UTC; cancelados nao entram."},
+            {"indicator": "backlog", "definition": "Chamados abertos no período e ainda sem solução. Em recorte histórico, considera só o que se sabia até o fim do dia (UTC). Cancelados não entram."},
             {"indicator": "response_hours", "definition": "Primeira resposta menos abertura, em horas."},
             {"indicator": "solution_hours", "definition": "Resolução menos abertura, em horas."},
             {"indicator": "sla_met", "definition": "Resolvido até o prazo, somente quando ambas as datas existem."},
             {"indicator": "p90", "definition": "Valor abaixo do qual ficam 90% dos tempos observados."},
-            {"indicator": "period", "definition": "Inicio e fim inclusivos por data de abertura, UTC. Eventos posteriores ao fim nao entram. Sem periodo, usa o snapshot completo de entrada."},
-            {"indicator": "deduplication", "definition": "Linhas identicas removidas; IDs conflitantes bloqueiam a geracao. Datas invalidas ou invertidas ficam em Qualidade."},
+            {"indicator": "period", "definition": "Início e fim inclusivos, pela data de abertura (UTC). Eventos posteriores ao fim não entram. Sem período, usa a base completa."},
+            {"indicator": "deduplication", "definition": "Linhas idênticas são removidas. IDs com versões diferentes interrompem a geração. Datas inválidas ou invertidas vão para a aba Qualidade."},
         ]
     )
+
+    methodology.columns = ["Indicador", "Definição"]
+    segments = {
+        "Mensal": monthly_summary(frame),
+        "Categorias": _segment(frame, "category"),
+        "Responsáveis": _segment(frame, "owner"),
+    }
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         dashboard.to_excel(writer, sheet_name="Dashboard", index=False)
         _excel_safe(frame).to_excel(writer, sheet_name="Tickets", index=False)
-        _segment(frame, "category").to_excel(writer, sheet_name="Categorias", index=False)
-        _segment(frame, "owner").to_excel(writer, sheet_name="Responsáveis", index=False)
+        for sheet_name, segment in segments.items():
+            segment.round(2).rename(columns=COLUMN_LABELS).to_excel(writer, sheet_name=sheet_name, index=False)
         methodology.to_excel(writer, sheet_name="Metodologia", index=False)
-        quality = pd.DataFrame([{'control': k, 'value': v} for k, v in frame.attrs['quality'].items()])
+        quality = pd.DataFrame([{'Controle': k, 'Valor': v} for k, v in frame.attrs['quality'].items()])
         quality.to_excel(writer, sheet_name='Qualidade', index=False)
         _excel_safe(frame.attrs['rejected']).to_excel(writer, sheet_name='Qualidade', index=False, startrow=len(quality)+3)
         for sheet in writer.book:
@@ -181,21 +226,27 @@ def build_report(input_path: str | Path, output_path: str | Path, *, start: str 
                 cell.fill = PatternFill('solid', fgColor='147E57')
             for column in sheet.columns:
                 sheet.column_dimensions[get_column_letter(column[0].column)].width = min(45, max(16, len(str(column[0].value or ''))+3))
-        for name, title, value_column in [('Categorias', 'Chamados por categoria', 2), ('Responsáveis', 'P90 de solucao por responsavel (h)', 5)]:
+        charts = [('Mensal', LineChart, 'SLA cumprido por mês (%)', 4, 'D2'),
+                  ('Mensal', BarChart, 'Chamados por mês', 2, 'D18'),
+                  ('Categorias', BarChart, 'Solução P90 por categoria (h)', 5, 'D34')]
+        for name, kind, title, value_column, anchor in charts:
             source = writer.book[name]
             if source.max_row > 1:
-                chart = BarChart()
+                chart = kind()
                 chart.title = title
+                chart.legend = None
+                chart.x_axis.delete = False
+                chart.y_axis.delete = False
                 chart.add_data(Reference(source, min_col=value_column, min_row=1, max_row=source.max_row), titles_from_data=True)
                 chart.set_categories(Reference(source, min_col=1, min_row=2, max_row=source.max_row))
                 chart.width, chart.height = 18, 8
-                writer.book['Dashboard'].add_chart(chart, 'D2' if name == 'Categorias' else 'D18')
+                writer.book['Dashboard'].add_chart(chart, anchor)
         writer.book['Dashboard'].sheet_properties.pageSetUpPr.fitToPage = True
         writer.book['Dashboard'].page_setup.orientation = 'landscape'
         writer.book['Dashboard'].page_setup.paperSize = '9'
         writer.book['Dashboard'].page_setup.fitToWidth = 1
         writer.book['Dashboard'].page_setup.fitToHeight = 1
-        writer.book['Dashboard'].print_area = 'A1:N34'
+        writer.book['Dashboard'].print_area = 'A1:N50'
     return output
 
 

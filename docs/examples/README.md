@@ -1,6 +1,6 @@
-# Exemplo de saida
+# Exemplo de saída
 
-[`service_desk.xlsx`](service_desk.xlsx) foi gerado pela CLI deste repositorio, apenas com a entrada
-sintetica versionada. Nao e exportacao corporativa. Baixe o arquivo pelo botao
-Raw/Download do GitHub para conferir no Excel. A reproducao pelo README e a fonte
-da verdade; timestamps e metadados ZIP podem mudar entre execucoes.
+[`service_desk.xlsx`](service_desk.xlsx) foi gerado pelo comando deste repositório, com a base fictícia. Para conferir no
+Excel, abra o arquivo no GitHub e clique em **Download raw file**.
+
+Abas: Dashboard, Tickets, Mensal, Categorias, Responsáveis, Metodologia e Qualidade.

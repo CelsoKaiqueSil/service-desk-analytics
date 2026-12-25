@@ -1,16 +1,12 @@
-# Seguranca e dados publicos
+# Segurança e dados públicos
 
-Esta e uma demonstracao sintetica, nao um conector de producao homologado.
-Nao inclua segredos, dumps, nomes de clientes, contatos ou arquivos operacionais.
+Este repositório é uma demonstração com dados fictícios.
 
-- Configuracao externa em variaveis de ambiente; .env nunca entra no Git.
-- Exemplos e exports versionados usam apenas a entrada sintetica deste repositorio.
-- Capturas privadas nao devem ser publicadas, mesmo com alguns campos borrados.
-- Execute `python scripts/check_publication.py` antes de enviar; o scanner e limitado
-  e nao substitui revisao humana do conteudo e do historico.
-- Se um segredo for publicado, revogue/rotacione primeiro e depois trate o historico;
-  apagar somente da ultima revisao nao remove o vazamento.
-- A allowlist de API e a trava de arquivo nao substituem privilegios minimos no ambiente.
+- Credenciais ficam em variáveis de ambiente. O arquivo `.env` nunca entra no Git.
+- Exemplos e exportações usam apenas os dados fictícios deste repositório.
+- `python scripts/check_publication.py` procura segredos e endereços internos antes de cada envio. Ele ajuda, mas não
+  substitui a revisão de uma pessoa.
+- Se um segredo for publicado, revogue-o primeiro e depois limpe o histórico.
 
-Relate falhas sem anexar credenciais ou dados pessoais. Para detalhes sensiveis,
-use o canal privado de seguranca do GitHub quando disponivel, nao uma issue publica.
+Para relatar uma falha, não anexe credenciais nem dados pessoais. Se o assunto for sensível, use o canal privado de
+segurança do GitHub.

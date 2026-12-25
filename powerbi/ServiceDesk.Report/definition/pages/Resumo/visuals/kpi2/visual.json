@@ -23,10 +23,10 @@
                       "Entity": "FactTickets"
                     }
                   },
-                  "Property": "SLA percentual"
+                  "Property": "Solução P90 (h)"
                 }
               },
-              "queryRef": "FactTickets.SLA percentual"
+              "queryRef": "FactTickets.Solução P90 (h)"
             }
           ]
         }

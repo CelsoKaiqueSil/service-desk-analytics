@@ -3,11 +3,11 @@
   "name": "categorias",
   "position": {
     "x": 24,
-    "y": 180,
+    "y": 375,
     "z": 0,
     "width": 600,
-    "height": 360,
-    "tabOrder": 204
+    "height": 190,
+    "tabOrder": 399
   },
   "visual": {
     "visualType": "clusteredBarChart",
@@ -40,10 +40,10 @@
                       "Entity": "FactTickets"
                     }
                   },
-                  "Property": "Chamados"
+                  "Property": "SLA percentual"
                 }
               },
-              "queryRef": "FactTickets.Chamados"
+              "queryRef": "FactTickets.SLA percentual"
             }
           ]
         }

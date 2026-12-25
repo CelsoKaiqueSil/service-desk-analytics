@@ -4,7 +4,7 @@ import csv
 import io
 import json
 import pandas as pd
-from service_desk_analytics.pipeline import load_tickets, calculate_kpis
+from service_desk_analytics.pipeline import load_tickets, calculate_kpis, monthly_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'powerbi'
@@ -18,7 +18,7 @@ def write(path, value):
 
 def m_source(frame, types):
     stream = io.StringIO()
-    frame.to_csv(stream, index=False, quoting=csv.QUOTE_ALL, lineterminator='\n')
+    frame.to_csv(stream, index=False, quoting=csv.QUOTE_MINIMAL, lineterminator='\n')
     literal = stream.getvalue().replace('"', '""').replace('\n', '#(lf)')
     conversions = ', '.join('{"' + name + '", ' + kind + '}' for name, kind in types.items())
     return f'let Source = Csv.Document(Text.ToBinary("{literal}", TextEncoding.Utf8), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]), Headers = Table.PromoteHeaders(Source, [PromoteAllScalars=true]), Nulls = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)), Typed = Table.TransformColumnTypes(Nulls, {{{conversions}}}, "en-US") in Typed'
@@ -54,9 +54,9 @@ def main():
         'ResolvedDateKey': frame.resolved_at.dt.strftime('%Y%m%d').astype('Int64'),
         'CategoryKey': frame.category.map(dict(zip(categories.Category, categories.CategoryKey))),
         'OwnerKey': frame.owner.map(dict(zip(owners.Owner, owners.OwnerKey))), 'Status': frame.status,
-        'ResponseHours': frame.response_hours, 'SolutionHours': frame.solution_hours,
+        'ResponseHours': frame.response_hours.round(2), 'SolutionHours': frame.solution_hours.round(2),
         'SLAEligible': frame.sla_met.notna(), 'SLAMet': frame.sla_met})
-    calendar = pd.DataFrame({'Date': pd.date_range('2026-01-01', '2026-12-31')})
+    calendar = pd.DataFrame({'Date': pd.date_range('2025-12-01', '2026-12-31')})
     calendar['DateKey'] = calendar.Date.dt.strftime('%Y%m%d').astype(int)
     calendar['YearMonth'] = calendar.Date.dt.strftime('%Y-%m')
     calendar.Date = calendar.Date.dt.strftime('%Y-%m-%d')
@@ -70,13 +70,13 @@ def main():
         'Chamados': ('COUNTROWS(FactTickets)', '0'),
         'Resolvidos': ('COUNTROWS(FILTER(FactTickets, NOT ISBLANK(FactTickets[SolutionHours])))', '0'),
         'Backlog snapshot': ('CALCULATE([Chamados], FactTickets[Status] IN {"Aberto", "Em andamento"})', '0'),
-        'SLA elegiveis': ('CALCULATE([Chamados], FactTickets[SLAEligible] = TRUE())', '0'),
+        'SLA elegíveis': ('CALCULATE([Chamados], FactTickets[SLAEligible] = TRUE())', '0'),
         'SLA cumpridos': ('CALCULATE([Chamados], FactTickets[SLAMet] = TRUE())', '0'),
-        'SLA percentual': ('DIVIDE([SLA cumpridos], [SLA elegiveis])', '0.0%'),
-        'Resposta media h': ('AVERAGE(FactTickets[ResponseHours])', '0.00'),
-        'Resposta mediana h': ('MEDIAN(FactTickets[ResponseHours])', '0.00'),
-        'Solucao P90 h': ('PERCENTILEX.INC(FILTER(FactTickets, NOT ISBLANK(FactTickets[SolutionHours])), FactTickets[SolutionHours], 0.9)', '0.00'),
-        'Chamados mes anterior': ('CALCULATE([Chamados], DATEADD(DimDate[Date], -1, MONTH))', '0'),
+        'SLA percentual': ('DIVIDE([SLA cumpridos], [SLA elegíveis])', '0.0%'),
+        'Resposta média (h)': ('AVERAGE(FactTickets[ResponseHours])', '0.00'),
+        'Resposta mediana (h)': ('MEDIAN(FactTickets[ResponseHours])', '0.00'),
+        'Solução P90 (h)': ('PERCENTILEX.INC(FILTER(FactTickets, NOT ISBLANK(FactTickets[SolutionHours])), FactTickets[SolutionHours], 0.9)', '0.00'),
+        'Chamados mês anterior': ('CALCULATE([Chamados], DATEADD(DimDate[Date], -1, MONTH))', '0'),
         'Resolvidos por data': ('CALCULATE([Resolvidos], USERELATIONSHIP(FactTickets[ResolvedDateKey], DimDate[DateKey]))', '0'),
     }
     tables[0]['measures'] = [{'name': name, 'expression': expr, 'formatString': fmt} for name, (expr, fmt) in measures.items()]
@@ -98,13 +98,17 @@ def main():
     write(OUT / 'ServiceDesk.Report/definition/pages/pages.json', {'$schema': BASE + 'pagesMetadata/1.0.0/schema.json', 'pageOrder': ['Resumo', 'Detalhes'], 'activePageName': 'Resumo'})
     for name in ['Resumo', 'Detalhes']:
         write(OUT / f'ServiceDesk.Report/definition/pages/{name}/page.json', {'$schema': BASE + 'page/2.0.0/schema.json',
-            'name': name, 'displayName': name + ' - dados sinteticos', 'displayOption': 'FitToPage', 'width': 1280, 'height': 720})
-    for index, measure in enumerate(['Chamados', 'Resolvidos', 'SLA percentual', 'Solucao P90 h']):
+            'name': name, 'displayName': name + ' - dados fictícios', 'displayOption': 'FitToPage', 'width': 1280, 'height': 720})
+    for index, measure in enumerate(['Chamados', 'SLA percentual', 'Solução P90 (h)', 'Backlog snapshot']):
         visual('Resumo', 'kpi'+str(index), 'card', 24+index*312, 24, 288, 130, {'Values': [field('FactTickets', measure, True)]})
-    visual('Resumo', 'categorias', 'clusteredBarChart', 24, 180, 600, 360,
-        {'Category': [field('DimCategory', 'Category')], 'Y': [field('FactTickets', 'Chamados', True)]})
-    visual('Resumo', 'resposta', 'clusteredBarChart', 650, 180, 600, 360,
-        {'Category': [field('DimOwner', 'Owner')], 'Y': [field('FactTickets', 'Resposta mediana h', True)]})
+    visual('Resumo', 'tendencia', 'lineChart', 24, 170, 600, 190,
+        {'Category': [field('DimDate', 'YearMonth')], 'Y': [field('FactTickets', 'SLA percentual', True)]})
+    visual('Resumo', 'volume', 'clusteredColumnChart', 650, 170, 600, 190,
+        {'Category': [field('DimDate', 'YearMonth')], 'Y': [field('FactTickets', 'Chamados', True)]})
+    visual('Resumo', 'categorias', 'clusteredBarChart', 24, 375, 600, 190,
+        {'Category': [field('DimCategory', 'Category')], 'Y': [field('FactTickets', 'SLA percentual', True)]})
+    visual('Resumo', 'solucao', 'clusteredBarChart', 650, 375, 600, 190,
+        {'Category': [field('DimCategory', 'Category')], 'Y': [field('FactTickets', 'Solução P90 (h)', True)]})
     visual('Resumo', 'periodo', 'slicer', 24, 570, 600, 110, {'Values': [field('DimDate', 'YearMonth')]})
     visual('Resumo', 'analista', 'slicer', 650, 570, 600, 110, {'Values': [field('DimOwner', 'Owner')]})
     visual('Detalhes', 'chamados', 'tableEx', 24, 24, 1232, 650, {'Values': [field('FactTickets', name) for name in types]})
@@ -113,7 +117,9 @@ def main():
         path.parent.mkdir(parents=True, exist_ok=True)
         data.to_csv(path, index=False, lineterminator='\n')
     (OUT / 'measures.dax').write_text('\n\n'.join(f'{name} = {expr}' for name, (expr, _) in measures.items())+'\n', encoding='utf-8')
-    write(OUT / 'expected_metrics.json', calculate_kpis(frame))
+    metrics = {key: round(value, 4) for key, value in calculate_kpis(frame).items()}
+    metrics['sla_by_month'] = {row.month: round(row.sla_met_percent, 2) for row in monthly_summary(frame).itertuples()}
+    write(OUT / 'expected_metrics.json', metrics)
     print('PBIP, model, DAX and synthetic star schema generated. Native Desktop validation is still required.')
 
 
